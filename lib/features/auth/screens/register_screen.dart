@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
 
 import 'package:apartment_renovation_planner/core/router/app_routes.dart';
+import 'package:apartment_renovation_planner/core/services/app_services.dart';
 import 'package:apartment_renovation_planner/core/theme/app_colors.dart';
+import 'package:apartment_renovation_planner/core/utils/validators.dart';
 import 'package:apartment_renovation_planner/core/widgets/app_text_field.dart';
 import 'package:apartment_renovation_planner/core/widgets/app_text_link.dart';
 import 'package:apartment_renovation_planner/core/widgets/auth_scaffold.dart';
 import 'package:apartment_renovation_planner/core/widgets/primary_button.dart';
+import 'package:apartment_renovation_planner/core/widgets/status_banner.dart';
+import 'package:apartment_renovation_planner/features/auth/data/auth_exception.dart';
 
-/// Екран реєстрації (ФВ-1). Виконується лише проста перевірка полів у UI.
+/// Екран реєстрації (ФВ-1): форма з валідацією полів та Firebase Auth.
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
 
@@ -16,12 +20,15 @@ class RegisterScreen extends StatefulWidget {
 }
 
 class _RegisterScreenState extends State<RegisterScreen> {
+  // Ключ створюється один раз у State, а не у build().
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmController = TextEditingController();
-  bool _agree = true;
+  bool _agree = false;
+  bool _loading = false;
+  String? _error;
 
   @override
   void dispose() {
@@ -32,10 +39,42 @@ class _RegisterScreenState extends State<RegisterScreen> {
     super.dispose();
   }
 
-  void _register() {
-    if (_formKey.currentState?.validate() ?? false) {
-      Navigator.of(context)
-          .pushNamedAndRemoveUntil(AppRoutes.home, (route) => false);
+  Future<void> _register() async {
+    FocusScope.of(context).unfocus();
+    if (_loading) return;
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    if (!_agree) {
+      setState(() => _error = 'Please accept the Terms of Service to continue.');
+      return;
+    }
+
+    final services = AppScope.of(context);
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      await services.auth.signUp(
+        email: _emailController.text,
+        password: _passwordController.text,
+        displayName: _nameController.text,
+      );
+      await services.analytics.logSignUp('password');
+      navigator.pushNamedAndRemoveUntil(AppRoutes.home, (route) => false);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            'Account created. Verification email sent to '
+            '${_emailController.text.trim()}.',
+          ),
+        ),
+      );
+    } on AuthException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _loading = false);
     }
   }
 
@@ -60,6 +99,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       ),
       child: Form(
         key: _formKey,
+        autovalidateMode: AutovalidateMode.onUserInteraction,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -69,8 +109,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
               prefixIcon: Icons.person_outline_rounded,
               controller: _nameController,
               textInputAction: TextInputAction.next,
-              validator: (v) =>
-                  (v == null || v.trim().isEmpty) ? 'Enter your name' : null,
+              autofillHints: const [AutofillHints.name],
+              enabled: !_loading,
+              validator: Validators.name,
             ),
             const SizedBox(height: 20),
             AppTextField(
@@ -80,21 +121,21 @@ class _RegisterScreenState extends State<RegisterScreen> {
               controller: _emailController,
               keyboardType: TextInputType.emailAddress,
               textInputAction: TextInputAction.next,
-              validator: (v) => (v == null || !v.contains('@'))
-                  ? 'Enter a valid email'
-                  : null,
+              autofillHints: const [AutofillHints.email],
+              enabled: !_loading,
+              validator: Validators.email,
             ),
             const SizedBox(height: 20),
             AppTextField(
               label: 'Password',
-              hint: 'At least 8 characters',
+              hint: 'At least 8 characters, letters and digits',
               prefixIcon: Icons.lock_rounded,
               isPassword: true,
               controller: _passwordController,
               textInputAction: TextInputAction.next,
-              validator: (v) => (v == null || v.length < 8)
-                  ? 'Use at least 8 characters'
-                  : null,
+              autofillHints: const [AutofillHints.newPassword],
+              enabled: !_loading,
+              validator: Validators.newPassword,
             ),
             const SizedBox(height: 20),
             AppTextField(
@@ -104,9 +145,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
               isPassword: true,
               controller: _confirmController,
               textInputAction: TextInputAction.done,
-              validator: (v) => v != _passwordController.text
-                  ? 'Passwords do not match'
-                  : null,
+              enabled: !_loading,
+              validator: (value) =>
+                  Validators.confirmPassword(value, _passwordController.text),
+              onSubmitted: (_) => _register(),
             ),
             const SizedBox(height: 16),
             Row(
@@ -117,7 +159,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   height: 24,
                   child: Checkbox(
                     value: _agree,
-                    onChanged: (v) => setState(() => _agree = v ?? false),
+                    onChanged: _loading
+                        ? null
+                        : (v) => setState(() => _agree = v ?? false),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -135,12 +179,17 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 ),
               ],
             ),
+            if (_error != null) ...[
+              const SizedBox(height: 16),
+              StatusBanner(message: _error!),
+            ],
             const SizedBox(height: 24),
             PrimaryButton(
-              label: 'Create account',
+              label: _loading ? 'Creating account…' : 'Create account',
               trailingIcon: Icons.arrow_forward_rounded,
               expand: true,
-              onPressed: _agree ? _register : null,
+              isLoading: _loading,
+              onPressed: _register,
             ),
           ],
         ),

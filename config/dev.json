@@ -1,0 +1,6 @@
+{
+  "APP_ENV": "dev",
+  "APP_NAME": "Apartment Planner DEV",
+  "ENABLE_LOGGING": true,
+  "SHOW_ENV_BANNER": true
+}

@@ -1,0 +1,106 @@
+name: CI/CD (Flutter Web)
+
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+    branches: [develop, main]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Конфігурація збірки'
+        type: choice
+        options: [dev, prod]
+        default: dev
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Перевірки: залежності, статичний аналіз і модульні тести
+  test:
+    name: Analyze and test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Add web platform files if the repo has none
+        run: |
+          if [ ! -d web ]; then flutter create --platforms=web --project-name apartment_renovation_planner .; fi
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Static analysis
+        run: flutter analyze
+
+      - name: Unit tests
+        run: flutter test
+
+  # Збірка вебзастосунку з потрібною конфігурацією й публікація
+  build-deploy:
+    name: Build and deploy
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    env:
+      # main -> prod, будь-яка інша гілка -> dev; вручну можна вибрати.
+      APP_ENV: ${{ github.event.inputs.environment || (github.ref == 'refs/heads/main' && 'prod' || 'dev') }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Add web platform files if the repo has none
+        run: |
+          if [ ! -d web ]; then flutter create --platforms=web --project-name apartment_renovation_planner .; fi
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build web (config/${{ env.APP_ENV }}.json)
+        run: |
+          flutter build web --release \
+            --dart-define-from-file=config/${APP_ENV}.json \
+            --dart-define=SENTRY_DSN=${{ secrets.SENTRY_DSN }}
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-build-${{ env.APP_ENV }}
+          path: build/web
+          retention-days: 14
+
+      # prod: основна адреса Hosting (live)
+      - name: Deploy to Firebase Hosting (live)
+        if: env.APP_ENV == 'prod'
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          projectId: ${{ secrets.FIREBASE_PROJECT_ID }}
+          channelId: live
+
+      # dev: окремий preview-канал, не чіпає production-сайт
+      - name: Deploy to Firebase Hosting (dev preview channel)
+        if: env.APP_ENV == 'dev'
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          projectId: ${{ secrets.FIREBASE_PROJECT_ID }}
+          channelId: dev
+          expires: 30d

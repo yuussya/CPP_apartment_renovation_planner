@@ -7,7 +7,8 @@ import 'package:apartment_renovation_planner/core/theme/app_spacing.dart';
 ///
 /// Для паролів ([isPassword]) автоматично додається іконка «показати/сховати».
 /// [labelTrailing] дозволяє розмістити віджет праворуч від підпису
-/// (наприклад, посилання «Forgot password?»).
+/// (наприклад, посилання «Forgot password?»). Параметр [validator]
+/// підключає поле до валідації через `Form`.
 class AppTextField extends StatefulWidget {
   const AppTextField({
     super.key,
@@ -15,26 +16,38 @@ class AppTextField extends StatefulWidget {
     this.hint,
     this.controller,
     this.prefixIcon,
-    this.suffixText,
     this.isPassword = false,
     this.labelTrailing,
     this.keyboardType,
     this.textInputAction,
     this.validator,
     this.onChanged,
+    this.onSubmitted,
+    this.autofillHints,
+    this.enabled = true,
+    this.readOnly = false,
+    this.onTap,
+    this.maxLines = 1,
+    this.suffixIcon,
   });
 
   final String label;
   final String? hint;
   final TextEditingController? controller;
   final IconData? prefixIcon;
-  final String? suffixText;
   final bool isPassword;
   final Widget? labelTrailing;
   final TextInputType? keyboardType;
   final TextInputAction? textInputAction;
   final String? Function(String?)? validator;
   final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
+  final Iterable<String>? autofillHints;
+  final bool enabled;
+  final bool readOnly;
+  final VoidCallback? onTap;
+  final int maxLines;
+  final Widget? suffixIcon;
 
   @override
   State<AppTextField> createState() => _AppTextFieldState();
@@ -77,18 +90,27 @@ class _AppTextFieldState extends State<AppTextField> {
           textInputAction: widget.textInputAction,
           validator: widget.validator,
           onChanged: widget.onChanged,
-          style: const TextStyle(fontSize: 14),
+          onFieldSubmitted: widget.onSubmitted,
+          autofillHints: widget.autofillHints,
+          enabled: widget.enabled,
+          readOnly: widget.readOnly,
+          onTap: widget.onTap,
+          maxLines: widget.isPassword ? 1 : widget.maxLines,
+          style: TextStyle(
+            fontSize: 14,
+            color: widget.readOnly ? AppColors.textSecondary : null,
+          ),
           decoration: InputDecoration(
             hintText: widget.hint,
             hintStyle: const TextStyle(color: AppColors.textMuted, fontSize: 14),
             filled: true,
             fillColor: AppColors.inputFill,
+            errorMaxLines: 2,
             contentPadding:
                 const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
             prefixIcon: widget.prefixIcon == null
                 ? null
                 : Icon(widget.prefixIcon, size: 18, color: AppColors.textMuted),
-            suffixText: widget.suffixText,
             suffixIcon: widget.isPassword
                 ? IconButton(
                     icon: Icon(
@@ -100,9 +122,10 @@ class _AppTextFieldState extends State<AppTextField> {
                     ),
                     onPressed: () => setState(() => _obscure = !_obscure),
                   )
-                : null,
+                : widget.suffixIcon,
             border: _border(AppColors.border),
             enabledBorder: _border(AppColors.border),
+            disabledBorder: _border(AppColors.border),
             focusedBorder: _border(AppColors.primary, 1.5),
             errorBorder: _border(AppColors.danger),
             focusedErrorBorder: _border(AppColors.danger, 1.5),

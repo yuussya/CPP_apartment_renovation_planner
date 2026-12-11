@@ -1,9 +1,17 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import 'package:apartment_renovation_planner/core/router/app_routes.dart';
 import 'package:apartment_renovation_planner/core/theme/app_colors.dart';
 import 'package:apartment_renovation_planner/core/theme/app_spacing.dart';
-import 'package:apartment_renovation_planner/data/mock_data.dart';
+import 'package:apartment_renovation_planner/core/widgets/user_avatar.dart';
+import 'package:apartment_renovation_planner/core/services/app_services.dart';
+import 'package:apartment_renovation_planner/features/auth/data/app_user.dart';
+import 'package:apartment_renovation_planner/state/expenses_provider.dart';
+import 'package:apartment_renovation_planner/state/projects_provider.dart';
+import 'package:apartment_renovation_planner/state/rooms_provider.dart';
+import 'package:apartment_renovation_planner/state/session.dart';
+import 'package:apartment_renovation_planner/state/tasks_provider.dart';
 
 class _NavItem {
   const _NavItem(this.label, this.icon, this.route);
@@ -26,6 +34,7 @@ class AppSidebar extends StatelessWidget {
 
   static const _items = [
     _NavItem('Dashboard', Icons.home_rounded, AppRoutes.home),
+    _NavItem('Projects', Icons.home_work_rounded, AppRoutes.projects),
     _NavItem('Rooms', Icons.meeting_room_rounded, AppRoutes.rooms),
     _NavItem('Tasks', Icons.checklist_rounded, AppRoutes.tasks),
     _NavItem('Spendings', Icons.account_balance_wallet_rounded,
@@ -35,8 +44,13 @@ class AppSidebar extends StatelessWidget {
 
   void _go(BuildContext context, String route) {
     final navigator = Navigator.of(context);
+    // На сторінках перегляду/редагування назва маршруту відрізняється від
+    // назви розділу, тому перехід у розділ дозволено й звідти.
+    final onSectionRoot = ModalRoute.of(context)?.settings.name == route;
     if (inDrawer) navigator.pop();
-    if (route != currentRoute) navigator.pushReplacementNamed(route);
+    if (!onSectionRoot) {
+      navigator.pushNamedAndRemoveUntil(route, (_) => false);
+    }
   }
 
   @override
@@ -59,7 +73,7 @@ class AppSidebar extends StatelessWidget {
               onTap: () => _go(context, item.route),
             ),
           const Spacer(),
-          const _StorageCard(),
+          const _CloudCard(),
           const SizedBox(height: 12),
           const Divider(height: 1, color: AppColors.border),
           const SizedBox(height: 12),
@@ -143,11 +157,16 @@ class _NavTile extends StatelessWidget {
   }
 }
 
-class _StorageCard extends StatelessWidget {
-  const _StorageCard();
+/// Стан хмарної синхронізації: кількість записів, що зберігаються в Firestore.
+class _CloudCard extends StatelessWidget {
+  const _CloudCard();
 
   @override
   Widget build(BuildContext context) {
+    final projects = context.watch<ProjectsProvider>().items.length;
+    final rooms = context.watch<RoomsProvider>().items.length;
+    final tasks = context.watch<TasksProvider>().items.length;
+    final expenses = context.watch<ExpensesProvider>().items.length;
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -157,28 +176,28 @@ class _StorageCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'STORAGE',
-            style: TextStyle(
-              color: AppColors.primary,
-              fontSize: 11,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 0.6,
-            ),
-          ),
-          const SizedBox(height: 8),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              value: MockData.storageUsedGb / MockData.storageTotalGb,
-              minHeight: 6,
-              color: AppColors.primary,
-              backgroundColor: Colors.white,
-            ),
+          const Row(
+            children: [
+              Icon(Icons.cloud_done_outlined, size: 14, color: AppColors.primary),
+              SizedBox(width: 6),
+              Text(
+                'CLOUD SYNC',
+                style: TextStyle(
+                  color: AppColors.primary,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.6,
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 8),
           Text(
-            '${MockData.storageUsedGb} GB of ${MockData.storageTotalGb} GB used',
+            '$projects projects · $rooms rooms',
+            style: const TextStyle(color: Color(0xFF818CF8), fontSize: 11),
+          ),
+          Text(
+            '$tasks tasks · $expenses expenses',
             style: const TextStyle(color: Color(0xFF818CF8), fontSize: 11),
           ),
         ],
@@ -190,44 +209,64 @@ class _StorageCard extends StatelessWidget {
 class _UserTile extends StatelessWidget {
   const _UserTile();
 
+  Future<void> _signOut(BuildContext context) async {
+    final services = AppScope.of(context);
+    final navigator = Navigator.of(context);
+    await services.auth.signOut();
+    await services.analytics.logEvent('logout');
+    if (context.mounted) resetUserData(context);
+    navigator.pushNamedAndRemoveUntil(AppRoutes.login, (route) => false);
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        const CircleAvatar(
-          radius: 16,
-          backgroundColor: Color(0xFFE5E7EB),
-          child: Text(
-            'U',
-            style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
-          ),
-        ),
-        const SizedBox(width: 10),
-        const Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                MockData.userName,
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+    final auth = AppScope.of(context).auth;
+    return StreamBuilder<AppUser?>(
+      stream: auth.userChanges,
+      initialData: auth.currentUser,
+      builder: (context, snapshot) {
+        final user = snapshot.data;
+        return Row(
+          children: [
+            UserAvatar(
+              photoUrl: user?.photoUrl,
+              name: user?.shownName ?? 'U',
+              radius: 16,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    user?.shownName ?? 'User',
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  Text(
+                    user?.email ?? '',
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppColors.textMuted,
+                      fontSize: 11,
+                    ),
+                  ),
+                ],
               ),
-              Text(
-                MockData.userEmail,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: AppColors.textMuted, fontSize: 11),
-              ),
-            ],
-          ),
-        ),
-        IconButton(
-          tooltip: 'Log out',
-          iconSize: 18,
-          color: AppColors.textMuted,
-          icon: const Icon(Icons.logout_rounded),
-          onPressed: () => Navigator.of(context)
-              .pushNamedAndRemoveUntil(AppRoutes.login, (route) => false),
-        ),
-      ],
+            ),
+            IconButton(
+              tooltip: 'Log out',
+              iconSize: 18,
+              color: AppColors.textMuted,
+              icon: const Icon(Icons.logout_rounded),
+              onPressed: () => _signOut(context),
+            ),
+          ],
+        );
+      },
     );
   }
 }
