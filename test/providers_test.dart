@@ -301,6 +301,9 @@ void main() {
         expenses: expenses,
       );
       await projects.load();
+      await rooms.load();
+      await tasks.load();
+      await expenses.load();
       expect(seed.isEmpty, isTrue);
 
       expect(await seed.load(), isTrue);
@@ -317,6 +320,7 @@ void main() {
 
       expect(DemoData.isDemoId(tasks.items.first.id), isTrue);
       expect(await seed.clear(), isTrue);
+      await Future<void>.delayed(Duration.zero);
       expect(seed.isEmpty, isTrue);
     });
   });
