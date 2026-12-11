@@ -307,7 +307,7 @@ void main() {
       expect(seed.isEmpty, isTrue);
 
       expect(await seed.load(), isTrue);
-      for (var i = 0; i < 50 && (projects.items.length < 8 || rooms.items.length < 12 || tasks.items.length < 36 || expenses.items.length < 20); i++) {
+      for (var i = 0; i < 50 && (projects.items.length < 4 || rooms.items.length < 6 || tasks.items.length < 18 || expenses.items.length < 10); i++) {
         await Future<void>.delayed(const Duration(milliseconds: 10));
       }
       expect(projects.items, isNotEmpty);
@@ -317,8 +317,10 @@ void main() {
       expect(seed.hasDemoData, isTrue);
 
       // Повторне завантаження не створює дублікатів.
+      await Future<void>.delayed(const Duration(milliseconds: 100));
       final count = tasks.items.length;
       await seed.load();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
       expect(tasks.items.length, count);
 
       expect(DemoData.isDemoId(tasks.items.first.id), isTrue);
