@@ -47,6 +47,7 @@ class DemoSeedProvider extends ChangeNotifier {
   Future<bool> load() {
     return _run(() async {
       await _subscribeAll();
+      if (hasDemoData) return;
       final data = DemoData.build(DateTime.now());
       await Future.wait([
         for (final item in data.projects) projects.add(item),
