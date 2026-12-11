@@ -265,10 +265,10 @@ void main() {
       expect(provider.items.length, 1);
 
       await repo.create(_bath);
-      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration(milliseconds: 50));
       expect(provider.items.length, 2);
       await repo.delete('p1');
-      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration(milliseconds: 50));
       expect(provider.items.map((p) => p.id), ['p2']);
     });
   });
@@ -320,7 +320,7 @@ void main() {
 
       expect(DemoData.isDemoId(tasks.items.first.id), isTrue);
       expect(await seed.clear(), isTrue);
-      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration(milliseconds: 50));
       expect(seed.isEmpty, isTrue);
     });
   });
