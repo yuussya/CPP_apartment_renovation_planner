@@ -307,6 +307,9 @@ void main() {
       expect(seed.isEmpty, isTrue);
 
       expect(await seed.load(), isTrue);
+      for (var i = 0; i < 50 && (projects.items.length < 4 || rooms.items.length < 6 || tasks.items.length < 18 || expenses.items.length < 9); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
       expect(projects.items, isNotEmpty);
       expect(rooms.items, isNotEmpty);
       expect(tasks.items, isNotEmpty);
@@ -320,7 +323,9 @@ void main() {
 
       expect(DemoData.isDemoId(tasks.items.first.id), isTrue);
       expect(await seed.clear(), isTrue);
-      await Future<void>.delayed(Duration(milliseconds: 50));
+      for (var i = 0; i < 100 && !seed.isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
       expect(seed.isEmpty, isTrue);
     });
   });
